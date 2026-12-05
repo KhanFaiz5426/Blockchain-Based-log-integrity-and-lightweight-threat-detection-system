@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+
+{% block title %}Monitoring{% endblock %}
+
+{% block content %}
+{% set monitor_running = state.monitor_running %}
+{% set monitor_logs = state.command_logs.monitor if state.command_logs and state.command_logs.monitor else [] %}
+{% set alert_count = state.alerts|length if state.alerts else 0 %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">Workspace</span>
+        <h1 class="page-title">Monitoring</h1>
+        <p class="page-subtitle">
+            Watch the Windows Security log for brute-force attempts, PowerShell execution and log-clearing events.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <div class="page-meta">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>{{ "Last control " ~ monitor_logs[0].time if monitor_logs else "Monitor has not been started" }}</span>
+        </div>
+        <span class="pill pill--lg {% if monitor_running %}tone-success{% endif %}" id="monitorStatePill">
+            <span class="status-dot {% if monitor_running %}tone-success is-live{% endif %}" aria-hidden="true"></span>
+            {{ "Running" if monitor_running else "Stopped" }}
+        </span>
+    </div>
+</div>
+
+<div class="monitor-hero {% if monitor_running %}is-active{% endif %}" id="monitorHero">
+    <div class="monitor-hero-main">
+        <span class="monitor-hero-icon">
+            <i data-lucide="activity" aria-hidden="true"></i>
+        </span>
+        <div class="monitor-hero-copy">
+            <span class="monitor-hero-eyebrow">
+                <span class="status-dot {% if monitor_running %}tone-success is-live{% endif %}" id="monitorHeroDot" aria-hidden="true"></span>
+                Real-time monitor
+            </span>
+            <h2 class="monitor-hero-title" id="monitorHeroTitle">{{ "Monitoring is active" if monitor_running else "Monitoring is stopped" }}</h2>
+            <p class="monitor-hero-desc" id="monitorHeroDesc">
+                {{ "The background process is watching new security events and will report threshold alerts." if monitor_running else "Start the monitor to watch new Windows Security events as they are written." }}
+            </p>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        <button class="btn btn-primary" type="button" id="startMonitorBtn" {% if monitor_running %}disabled{% endif %}>
+            <i data-lucide="play" aria-hidden="true"></i>
+            Start monitor
+        </button>
+        <button class="btn btn-secondary" type="button" id="stopMonitorBtn" {% if not monitor_running %}disabled{% endif %}>
+            <i data-lucide="square" aria-hidden="true"></i>
+            Stop monitor
+        </button>
+    </div>
+</div>
+
+<section class="metric-grid" aria-label="Monitoring metrics">
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="activity" aria-hidden="true"></i>
+                Process Status
+            </span>
+            <span class="metric-icon {% if monitor_running %}tone-success{% endif %}" id="monitorProcessIcon">
+                <i data-lucide="activity" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value is-text" id="monitorProcessValue">{{ "Running" if monitor_running else "Stopped" }}</span>
+        </div>
+        <div class="metric-foot" id="monitorProcessMeta">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>{{ "Monitor process active in background" if monitor_running else "No monitor process running" }}</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="alert-triangle" aria-hidden="true"></i>
+                Detected Alerts
+            </span>
+            <span class="metric-icon {% if alert_count %}tone-danger{% endif %}" id="monitorAlertIcon">
+                <i data-lucide="alert-triangle" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value {% if alert_count %}tone-danger{% endif %}" id="monitorAlertValue">{{ alert_count }}</span>
+            <span class="metric-unit">active</span>
+        </div>
+        <div class="metric-foot {% if alert_count %}tone-danger{% endif %}" id="monitorAlertMeta">
+            <i data-lucide="{{ 'alert-triangle' if alert_count else 'check' }}" aria-hidden="true"></i>
+            <span>{{ "Review alerts below" if alert_count else "No alerts reported" }}</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="target" aria-hidden="true"></i>
+                Monitor Target
+            </span>
+            <span class="metric-icon">
+                <i data-lucide="server" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value is-text">Security Log</span>
+        </div>
+        <div class="metric-foot">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>Polled every 5 seconds</span>
+        </div>
+    </article>
+</section>
+
+<div class="grid grid-main-side">
+    <div class="stack">
+        <!-- Primary: Security Alerts - always visible -->
+        <article class="card">
+            <div class="card-head">
+                <div class="card-head-main">
+                    <span class="card-icon {% if alert_count %}tone-danger{% endif %}">
+                        <i data-lucide="{{ 'shield-alert' if alert_count else 'shield-check' }}" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h2 class="card-title">Security Alerts</h2>
+                    </div>
+                </div>
+                <span class="pill {% if alert_count %}tone-danger{% endif %}" id="monitorAlertCountPill">
+                    {{ alert_count }} alert{{ "" if alert_count == 1 else "s" }}
+                </span>
+            </div>
+            <div class="collapse-body">
+                {% if state.alerts %}
+                <div class="stack gap-6">
+                    {% for alert in state.alerts %}
+                    <div class="alert-item alert-item--compact">
+                        <span class="alert-item-icon">
+                            <i data-lucide="shield-alert" aria-hidden="true"></i>
+                        </span>
+                        <div class="alert-item-copy">
+                            <div class="alert-item-title">
+                                {% if alert.startswith("Bruteforce-") %}Brute-force login attempt{% else %}Security alert{% endif %}
+                            </div>
+                            <div class="alert-item-meta">
+                                {% if alert.startswith("Bruteforce-") %}
+                                Multiple failed logons for user <strong>{{ alert.replace("Bruteforce-", "") }}</strong>
+                                {% else %}
+                                {{ alert }}
+                                {% endif %}
+                            </div>
+                        </div>
+                        <span class="pill tone-danger">High</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state empty-state--compact empty-state--borderless">
+                    <span class="empty-icon"><i data-lucide="shield-check" aria-hidden="true"></i></span>
+                    <div class="empty-copy">
+                        <span class="empty-title">No alerts reported</span>
+                        <span class="empty-desc">Brute-force and integrity alerts will appear here when detected.</span>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </article>
+
+    </div>
+
+    <aside class="stack">
+        <!-- Secondary: Monitored Signals - collapsible -->
+        <div class="collapse-panel collapse-panel--borderless" id="monitoredSignalsPanel">
+            <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="monitoredSignalsContent">
+                <span class="collapse-trigger-content">
+                    <span class="collapse-trigger-icon">
+                        <i data-lucide="radar" aria-hidden="true"></i>
+                    </span>
+                    <span>Monitored Signals</span>
+                </span>
+                <span class="collapse-trigger-chevron">
+                    <i data-lucide="chevron-down" aria-hidden="true"></i>
+                </span>
+            </button>
+            <div class="collapse-content" id="monitoredSignalsContent" role="region">
+                <div class="collapse-body">
+                    <div class="signal-list">
+                        <div class="signal-row">
+                            <span class="signal-code">4625</span>
+                            <div class="signal-copy">
+                                <div class="signal-title">Failed logon</div>
+                                <div class="signal-desc">Five or more failed attempts for one user within 60 seconds.</div>
+                            </div>
+                        </div>
+                        <div class="signal-row">
+                            <span class="signal-code">4688</span>
+                            <div class="signal-copy">
+                                <div class="signal-title">PowerShell execution</div>
+                                <div class="signal-desc">Process creation events containing PowerShell reported as warnings.</div>
+                            </div>
+                        </div>
+                        <div class="signal-row">
+                            <span class="signal-code">1102</span>
+                            <div class="signal-copy">
+                                <div class="signal-title">Security log cleared</div>
+                                <div class="signal-desc">Log-clearing events treated as critical integrity signals.</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer" style="border-top: 1px solid var(--border-soft); margin-top: 12px; padding-top: 12px;">
+                        <span>Target</span>
+                        <span class="inline text-secondary">
+                            <i data-lucide="server" aria-hidden="true"></i>
+                            Windows Security
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="collapse-panel collapse-panel--borderless" id="controlHistoryPanel">
+            <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="controlHistoryContent">
+                <span class="collapse-trigger-content">
+                    <span class="collapse-trigger-icon">
+                        <i data-lucide="history" aria-hidden="true"></i>
+                    </span>
+                    <span>Control History</span>
+                </span>
+                <span class="collapse-trigger-chevron">
+                    <i data-lucide="chevron-down" aria-hidden="true"></i>
+                </span>
+            </button>
+            <div class="collapse-content" id="controlHistoryContent" role="region">
+                <div class="collapse-body">
+                    <div class="timeline timeline-scroll" style="max-height: 240px;">
+                        {% if monitor_logs %}
+                            {% for entry in monitor_logs[:8] %}
+                            {% set cmeta = command_log_meta("monitor", entry) %}
+                            <div class="timeline-row">
+                                <span class="timeline-icon tone-{{ cmeta.tone }}">
+                                    <i data-lucide="{{ cmeta.icon }}" aria-hidden="true"></i>
+                                </span>
+                                <div class="timeline-body">
+                                    <div class="timeline-message">{{ entry.summary }}</div>
+                                    <div class="timeline-sub">{{ entry.output[:72] }}{% if entry.output|length > 72 %}…{% endif %}</div>
+                                </div>
+                                <span class="timeline-time">{{ entry.time or "Unknown" }}</span>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="empty-state empty-state--compact empty-state--borderless">
+                                <span class="empty-icon"><i data-lucide="clock" aria-hidden="true"></i></span>
+                                <div class="empty-copy">
+                                    <span class="empty-title">No control history</span>
+                                    <span class="empty-desc">Start the monitor to create the first command record.</span>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('serve_js', filename='monitor.js') }}"></script>
+{% endblock %}

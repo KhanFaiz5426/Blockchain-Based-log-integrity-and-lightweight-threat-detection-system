@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+
+{% block title %}Baselines{% endblock %}
+
+{% block content %}
+{% set vmeta = verification_meta(state.status) %}
+{% set scheduler = scheduler or {} %}
+{% set latest_event_count = latest_snapshot.event_count if latest_snapshot else 0 %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">Workspace</span>
+        <h1 class="page-title">Baselines</h1>
+        <p class="page-subtitle">
+            Create, refresh and inspect the trusted snapshots that anchor log integrity on-chain.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <div class="page-meta">
+            <i data-lucide="database" aria-hidden="true"></i>
+            <span>{{ snapshots|length }} anchored snapshot{{ "" if snapshots|length == 1 else "s" }}</span>
+        </div>
+    </div>
+</div>
+
+<section class="metric-grid" aria-label="Baseline metrics">
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="database" aria-hidden="true"></i>
+                Anchored Snapshots
+            </span>
+            <span class="metric-icon tone-accent">
+                <i data-lucide="layers" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value">{{ snapshots|length }}</span>
+            <span class="metric-unit">snapshot{{ "" if snapshots|length == 1 else "s" }}</span>
+        </div>
+        <div class="metric-foot">
+            <i data-lucide="link-2" aria-hidden="true"></i>
+            <span>Stored roots anchored on-chain</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="files" aria-hidden="true"></i>
+                Latest Snapshot
+            </span>
+            <span class="metric-icon">
+                <i data-lucide="file-check-2" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value tnum">{{ latest_event_count }}</span>
+            <span class="metric-unit">events</span>
+        </div>
+        <div class="metric-foot">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>{{ latest_snapshot.timestamp if latest_snapshot else "No baseline created" }}</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="shield-check" aria-hidden="true"></i>
+                Integrity State
+            </span>
+            <span class="metric-icon tone-{{ vmeta.tone }}">
+                <i data-lucide="{{ vmeta.icon }}" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value is-text {% if vmeta.tone != 'neutral' %}tone-{{ vmeta.tone }}{% endif %}">{{ vmeta.label }}</span>
+        </div>
+        <div class="metric-foot {% if vmeta.tone == 'danger' %}tone-danger{% elif vmeta.tone == 'warning' %}tone-warning{% endif %}">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>Based on last verification</span>
+        </div>
+    </article>
+</section>
+
+<div id="inlineRefreshResult" class="mt-3"></div>
+
+<!-- Baseline Management - full width -->
+<article class="card" style="margin-bottom: 24px;">
+            <div class="card-head">
+                <div class="card-head-main">
+                    <span class="card-icon tone-accent">
+                        <i data-lucide="database" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h2 class="card-title">Baseline Management</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="stack gap-4">
+                <div class="status-banner" style="padding: 16px;">
+                    <span class="card-icon">
+                        <i data-lucide="plus" aria-hidden="true"></i>
+                    </span>
+                    <div style="flex: 1; min-width: 0;">
+                        <div class="row-between">
+                            <div>
+                                <h3 class="card-title" style="margin: 0;">Create a new baseline</h3>
+                                <p class="card-desc" style="margin-top: 2px;">Deploy contract if needed, collect fresh snapshot and anchor Merkle root.</p>
+                            </div>
+                            <button class="btn btn-primary btn-sm" type="button" data-modal-open="createBaselineModal">
+                                <i data-lucide="plus" aria-hidden="true"></i>
+                                Create
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="status-banner" style="padding: 16px;">
+                    <span class="card-icon">
+                        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                    </span>
+                    <div style="flex: 1; min-width: 0;">
+                        <div class="row-between">
+                            <div>
+                                <h3 class="card-title" style="margin: 0;">Refresh the trusted baseline</h3>
+                                <p class="card-desc" style="margin-top: 2px;">Redeploy contract and overwrite anchor with new snapshot. Use only after confirming current logs are trustworthy.</p>
+                            </div>
+                            <button class="btn btn-secondary btn-sm" type="button" data-modal-open="refreshBaselineModal">
+                                <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                                Refresh
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {% if result == "success" %}
+                <div class="result-panel tone-success">
+                    <div class="result-head">
+                        <span class="result-icon"><i data-lucide="check" aria-hidden="true"></i></span>
+                        <div>
+                            <h3 class="result-title">Baseline created successfully</h3>
+                            <p class="result-desc">New hash references active. Snapshot archive updated.</p>
+                        </div>
+                    </div>
+                </div>
+                {% elif result == "error" %}
+                <div class="result-panel tone-danger">
+                    <div class="result-head">
+                        <span class="result-icon"><i data-lucide="x" aria-hidden="true"></i></span>
+                        <div>
+                            <h3 class="result-title">Baseline creation failed</h3>
+                            <p class="result-desc">Setup or snapshot command did not complete. Review diagnostics below.</p>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if friendly_error %}
+                <div class="result-panel tone-warning">
+                    <div class="result-head">
+                        <span class="result-icon"><i data-lucide="alert-triangle" aria-hidden="true"></i></span>
+                        <div>
+                            <h3 class="result-title">{{ friendly_error.title }}</h3>
+                            <p class="result-desc">{{ friendly_error.message }}</p>
+                        </div>
+                    </div>
+                    <ul class="result-list" style="padding-left: 18px; margin-top: 6px;">
+                        {% for cause in friendly_error.causes %}
+                        <li>{{ cause }}</li>
+                        {% endfor %}
+                    </ul>
+                    <details class="tech-details" style="margin-top: 10px;">
+                        <summary>Show technical details</summary>
+                        <pre class="terminal">{{ friendly_error.technical }}</pre>
+                    </details>
+                </div>
+                {% endif %}
+        </article>
+
+        <!-- Automatic Refresh - collapsible panel below Baseline Management -->
+        <div class="collapse-panel" id="autoRefreshPanel" style="margin-top: 24px;">
+            <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="autoRefreshContent">
+                <span class="collapse-trigger-content">
+                    <span class="collapse-trigger-icon">
+                        <i data-lucide="clock" aria-hidden="true"></i>
+                    </span>
+                    <span>Automatic Refresh</span>
+                </span>
+                <span class="collapse-trigger-chevron">
+                    <i data-lucide="chevron-down" aria-hidden="true"></i>
+                </span>
+            </button>
+            <div class="collapse-content" id="autoRefreshContent" role="region">
+                <div class="collapse-body" style="display: grid; gap: 16px;">
+                    <label class="switch">
+                        <input type="checkbox" id="settingsSchedulerEnabledInline" {% if scheduler.enabled %}checked{% endif %}>
+                        <span class="switch-track" aria-hidden="true"></span>
+                        <span class="switch-copy">
+                            <span>Automatic baseline refresh</span>
+                            <small>Create new trusted snapshot on schedule.</small>
+                        </span>
+                    </label>
+
+                    <div class="field" style="margin-top: 8px;">
+                        <label class="field-label" for="settingsSchedulerIntervalInline">Refresh interval</label>
+                        <select class="select" id="settingsSchedulerIntervalInline">
+                            <option value="1" {% if scheduler.interval_hours == 1 %}selected{% endif %}>Every 1 hour</option>
+                            <option value="6" {% if scheduler.interval_hours == 6 %}selected{% endif %}>Every 6 hours</option>
+                            <option value="24" {% if scheduler.interval_hours == 24 or not scheduler.interval_hours %}selected{% endif %}>Every 24 hours</option>
+                        </select>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; padding: 12px; background: var(--surface-secondary); border: 1px solid var(--border-soft); border-radius: var(--radius-md);">
+                        <div class="kv-item">
+                            <span class="kv-label">Next refresh</span>
+                            <span class="kv-value" id="schedulerNextRefreshInline">{{ scheduler.next_refresh or "Not scheduled" }}</span>
+                        </div>
+                        <div class="kv-item">
+                            <span class="kv-label">Last refresh</span>
+                            <span class="kv-value">{{ scheduler.last_refresh_mode or "manual" }}{% if scheduler.last_refresh_at %} · {{ scheduler.last_refresh_at }}{% endif %}</span>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-secondary btn-block" type="button" id="saveSchedulerInline" style="margin-top: 8px;">
+                        <i data-lucide="check" aria-hidden="true"></i>
+                        Save schedule
+                    </button>
+                    <p class="field-hint" style="margin-top: 12px;">Schedules run while dashboard server is active.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="collapse-panel collapse-panel--borderless" id="commandLogsPanel" style="display: {% if output_setup or output_snapshot %}block{% else %}none{% endif %}; margin-top: 24px;">
+            <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="commandLogsContent">
+                <span class="collapse-trigger-content">
+                    <span class="collapse-trigger-icon">
+                        <i data-lucide="terminal" aria-hidden="true"></i>
+                    </span>
+                    <span>Command Logs</span>
+                </span>
+                <span class="collapse-trigger-chevron">
+                    <i data-lucide="chevron-down" aria-hidden="true"></i>
+                </span>
+            </button>
+            <div class="collapse-content" id="commandLogsContent" role="region">
+                <div class="collapse-body">
+                    <p class="field-hint" style="margin-bottom: 12px;">Latest baseline setup and snapshot command output from this operation.</p>
+                    <div class="tab-bar" role="tablist" aria-label="Baseline command logs">
+                        <button class="tab-btn {% if output_snapshot %}is-active{% endif %}" type="button" role="tab" data-tab="baselineSnapshotPanel">
+                            <i data-lucide="database" aria-hidden="true"></i>
+                            Snapshot logs
+                        </button>
+                        <button class="tab-btn {% if not output_snapshot %}is-active{% endif %}" type="button" role="tab" data-tab="baselineSetupPanel">
+                            <i data-lucide="terminal" aria-hidden="true"></i>
+                            Setup logs
+                        </button>
+                    </div>
+                    <div class="tab-panel {% if output_snapshot %}is-active{% endif %} tab-panel-inset" id="baselineSnapshotPanel" role="tabpanel">
+                        <pre class="terminal terminal--tall">{{ output_snapshot or "No snapshot output captured." }}</pre>
+                    </div>
+                    <div class="tab-panel {% if not output_snapshot %}is-active{% endif %} tab-panel-inset" id="baselineSetupPanel" role="tabpanel">
+                        <pre class="terminal terminal--tall">{{ output_setup or "No setup output captured." }}</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section class="section">
+    <div class="band-head">
+        <div class="band-title">
+            <i data-lucide="database" aria-hidden="true"></i>
+            Snapshot Archive
+        </div>
+        <div class="filter-bar">
+            <div class="input-search">
+                <i data-lucide="search" aria-hidden="true"></i>
+                <label class="sr-only" for="baselineSearch">Search snapshots</label>
+                <input class="input input--sm" id="baselineSearch" type="search" placeholder="Search snapshots…" autocomplete="off">
+            </div>
+            <span class="filter-count" id="baselineFilterCount">{{ snapshots|length }} shown</span>
+        </div>
+    </div>
+
+    <div class="table-card">
+        {% if snapshots %}
+        <div class="table-scroll table-scroll--tall">
+            <table>
+                <caption class="sr-only">Baseline snapshot archive</caption>
+                <thead>
+                    <tr>
+                        <th>Snapshot ID</th>
+                        <th>Timestamp</th>
+                        <th>Events</th>
+                        <th>Merkle root</th>
+                        <th>Integrity</th>
+                        <th class="text-right"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody id="baselineTableBody">
+                    {% for row in snapshots %}
+                    {% set smeta = snapshot_status_meta(row.integrity_status) %}
+                    <tr data-search="{{ row.snapshot_name|lower }} {{ row.merkle_root|lower }} {{ row.timestamp|lower }}">
+                        <td class="cell-strong"><span class="snapshot-name mono">{{ row.snapshot_name }}</span></td>
+                        <td class="tnum">{{ row.timestamp }}</td>
+                        <td class="cell-num">{{ row.event_count }}</td>
+                        <td class="cell-mono hash-cell" title="{{ row.merkle_root }}">{{ row.merkle_root_short }}</td>
+                        <td>
+                            <span class="pill tone-{{ smeta.tone }}">
+                                <i data-lucide="{{ smeta.icon }}" aria-hidden="true"></i>
+                                {{ "Local snapshot" if row.integrity_status == "Local Only" else row.integrity_status }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="copy-btn" type="button" data-copy="{{ row.merkle_root }}" aria-label="Copy Merkle root" title="Copy Merkle root">
+                                    <i data-lucide="copy" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="empty-state empty-state--compact empty-state--borderless hidden" id="baselineNoResults">
+            <span class="empty-icon"><i data-lucide="search" aria-hidden="true"></i></span>
+            <div class="empty-copy">
+                <span class="empty-title">No matching snapshots</span>
+                <span class="empty-desc">Adjust the search term to find another snapshot.</span>
+            </div>
+        </div>
+        {% else %}
+        <div class="empty-state empty-state--borderless">
+            <span class="empty-icon"><i data-lucide="database" aria-hidden="true"></i></span>
+            <span class="empty-title">No baselines yet</span>
+            <span class="empty-desc">Create a baseline to anchor the current log state on-chain and begin verification.</span>
+            <div class="empty-actions">
+                <button class="btn btn-primary btn-sm" type="button" data-modal-open="createBaselineModal">
+                    <i data-lucide="plus" aria-hidden="true"></i>
+                    Create baseline
+                </button>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Create baseline confirmation -->
+<div class="modal-backdrop" id="createBaselineModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="createBaselineTitle">
+        <div class="modal-head">
+            <span class="modal-icon tone-accent"><i data-lucide="database" aria-hidden="true"></i></span>
+            <div>
+                <h2 class="modal-title" id="createBaselineTitle">Create a new baseline</h2>
+                <p class="modal-desc">AegisChain will deploy the contract if necessary, collect a new snapshot and anchor its Merkle root on-chain.</p>
+            </div>
+        </div>
+        <div class="modal-note">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>Creating a baseline records the current log state as trusted. Use it only when the current logs are known to be clean.</span>
+        </div>
+        <form method="POST" action="{{ url_for('baselines') }}" class="modal-foot" data-loading>
+            <button class="btn btn-secondary" type="button" data-modal-close>Cancel</button>
+            <button class="btn btn-primary" type="submit" data-loading-label="Creating baseline…">
+                <i data-lucide="plus" aria-hidden="true"></i>
+                <span>Create baseline</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- Refresh baseline confirmation -->
+<div class="modal-backdrop" id="refreshBaselineModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="refreshBaselineTitle">
+        <div class="modal-head">
+            <span class="modal-icon tone-danger"><i data-lucide="refresh-cw" aria-hidden="true"></i></span>
+            <div>
+                <h2 class="modal-title" id="refreshBaselineTitle">Refresh the trusted baseline</h2>
+                <p class="modal-desc">This redeploys the smart contract and overwrites the trusted baseline with a new snapshot.</p>
+            </div>
+        </div>
+        <div class="modal-note is-danger">
+            <i data-lucide="alert-triangle" aria-hidden="true"></i>
+            <span>Only refresh after confirming the current logs are trustworthy. Previous anchors will no longer be the reference state.</span>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-secondary" type="button" data-modal-close>Cancel</button>
+            <button class="btn btn-danger" type="button" id="confirmRefreshBaselinedBtn">
+                <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                Refresh baseline
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('serve_js', filename='baselines.js') }}"></script>
+{% endblock %}

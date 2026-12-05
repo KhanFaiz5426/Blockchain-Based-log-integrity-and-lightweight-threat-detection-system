@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Logs{% endblock %}
+
+{% block content %}
+{% set vmeta = verification_meta(state.status) %}
+{% set latest_verification = state.command_logs.verification[0] if state.command_logs and state.command_logs.verification else None %}
+{% set latest_snapshot = snapshots[0] if snapshots else None %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">Workspace</span>
+        <h1 class="page-title">Verify Logs</h1>
+        <p class="page-subtitle">
+            Recompute snapshot hashes and compare every Merkle root with its trusted blockchain anchor.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <div class="page-meta">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>{{ "Last run " ~ latest_verification.time if latest_verification else "No verification recorded" }}</span>
+        </div>
+        <span class="pill pill--lg tone-{{ vmeta.tone }}">
+            <i data-lucide="{{ vmeta.icon }}" aria-hidden="true"></i>
+            {{ vmeta.short }}
+        </span>
+    </div>
+</div>
+
+<div class="stack">
+    <!-- Primary action - full width -->
+    <article class="card" style="padding: 28px;">
+        <!-- Top Header -->
+        <div class="card-head" style="margin-bottom: 24px;">
+            <div class="card-head-main">
+                <span class="card-icon tone-accent">
+                    <i data-lucide="search" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="card-title">Run Verification</h2>
+                </div>
+            </div>
+            <span class="pill tone-neutral" style="font-size: 11px;">
+                <i data-lucide="info" aria-hidden="true"></i>
+                Read-only
+            </span>
+        </div>
+
+        <!-- Middle Metadata Strip -->
+        <div class="verification-meta-strip" style="margin-bottom: 24px; padding: 20px; background: var(--surface-secondary); border: 1px solid var(--border-soft); border-radius: var(--radius-md);">
+            <div class="verification-meta-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px;">
+                <div class="verification-meta-item">
+                    <span class="verification-meta-label" style="display: block; color: var(--text-muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px;">Snapshots</span>
+                    <span class="verification-meta-value" style="display: block; color: var(--text); font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums;">{{ snapshots|length }}</span>
+                </div>
+                <div class="verification-meta-item">
+                    <span class="verification-meta-label" style="display: block; color: var(--text-muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px;">Hash</span>
+                    <span class="verification-meta-value" style="display: block; color: var(--text); font-size: 13.5px; font-weight: 550;"><span class="code-inline" style="font-size: 12.5px;">SHA-256</span> per event</span>
+                </div>
+                <div class="verification-meta-item">
+                    <span class="verification-meta-label" style="display: block; color: var(--text-muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px;">Anchor</span>
+                    <span class="verification-meta-value" style="display: block; color: var(--text); font-size: 13.5px; font-weight: 550;">On-chain Merkle root</span>
+                </div>
+                <div class="verification-meta-item">
+                    <span class="verification-meta-label" style="display: block; color: var(--text-muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px;">Scope</span>
+                    <span class="verification-meta-value" style="display: block; color: var(--text); font-size: 13.5px; font-weight: 550;">All anchored snapshots</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <form method="POST" action="{{ url_for('verify') }}" data-loading>
+            <div class="card-footer" style="border-top: 1px solid var(--border-soft); padding-top: 20px; margin-top: 4px;">
+                <div class="row-between" style="flex-wrap: wrap; gap: 16px; align-items: center;">
+                    <p class="field-hint" style="max-width: 480px; margin: 0; font-size: 13px; line-height: 1.55;">
+                        Verification re-hashes every snapshot and compares against blockchain anchors.
+                    </p>
+                    <button class="btn btn-primary btn-lg" type="submit" data-loading-label="Verifying logs…">
+                        <i data-lucide="shield-check" aria-hidden="true"></i>
+                        <span>Run verification</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </article>
+
+    {% if banner %}
+    <div class="result-panel tone-{{ banner.kind }}" style="margin-top: 16px;">
+        <div class="result-head">
+            <span class="result-icon">
+                <i data-lucide="{{ 'shield-check' if banner.kind == 'success' else 'alert-triangle' if banner.kind == 'danger' else 'server' }}" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h2 class="result-title">{{ banner.title }}</h2>
+                <p class="result-desc">{{ banner.message }}</p>
+            </div>
+        </div>
+        {% if result == "tampered" and tampered_events %}
+        <div style="margin-top: 12px;">
+            <span class="kv-label">Flagged event records</span>
+            <div class="event-id-grid" style="margin-top: 6px;">
+                {% for event_id in tampered_events %}
+                <span class="event-id">
+                    <i data-lucide="alert-triangle" aria-hidden="true"></i>
+                    {{ event_id }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% if state.tampered_snapshots %}
+        <div style="margin-top: 12px;">
+            <span class="kv-label">Affected snapshots</span>
+            <div class="inline-wrap" style="margin-top: 4px;">
+                {% for snapshot_name in state.tampered_snapshots %}
+                <span class="chip mono">{{ snapshot_name }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if friendly_error %}
+    <div class="result-panel tone-{{ 'warning' if friendly_error.kind == 'warning' else 'danger' }}" style="margin-top: 16px;">
+        <div class="result-head">
+            <span class="result-icon">
+                <i data-lucide="{{ 'server' if friendly_error.kind == 'warning' else 'x' }}" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h2 class="result-title">{{ friendly_error.title }}</h2>
+                <p class="result-desc">{{ friendly_error.message }}</p>
+            </div>
+        </div>
+        <div style="margin-top: 10px;">
+            <span class="kv-label">Possible causes</span>
+            <ul class="result-list" style="padding-left: 18px; margin-top: 4px;">
+                {% for cause in friendly_error.causes %}
+                <li>{{ cause }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <details class="tech-details" style="margin-top: 12px;">
+            <summary>Show technical details</summary>
+            <pre class="terminal">{{ friendly_error.technical }}</pre>
+        </details>
+    </div>
+    {% endif %}
+
+    {% if output %}
+    <div class="collapse-panel" id="commandOutputPanel" style="margin-top: 16px;">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="commandOutputContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon">
+                    <i data-lucide="terminal" aria-hidden="true"></i>
+                </span>
+                <span>Command Output</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="commandOutputContent" role="region">
+            <div class="collapse-body">
+                <pre class="terminal terminal--tall">{{ output }}</pre>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if not banner and not friendly_error and not output %}
+    <div class="empty-state empty-state--borderless" style="margin-top: 24px;">
+        <span class="empty-icon"><i data-lucide="shield-check" aria-hidden="true"></i></span>
+        <span class="empty-title">Ready to verify</span>
+        <span class="empty-desc">Run a verification to compare current snapshots with blockchain anchors.</span>
+        <div class="empty-actions">
+            {% if not snapshots %}
+            <a href="{{ url_for('baselines') }}" class="btn btn-secondary btn-sm">
+                <i data-lucide="plus" aria-hidden="true"></i>
+                Create a baseline first
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,87 @@
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.egg
+*.tsbuildinfo
+
+# ============================================================
+# Environment / secrets
+# ============================================================
+.env
+.env.*
+!.env.example
+
+# ============================================================
+# Flask
+# ============================================================
+instance/
+.webassets-cache/
+
+# ============================================================
+# Runtime artifacts (never commit)
+# ============================================================
+# Live shared state written by the backend / monitor
+frontend/json/*.json
+!frontend/json/.gitkeep
+
+# Local TLS material (contains a private key)
+frontend/certs/*
+!frontend/certs/.gitkeep
+*.pem
+*.key
+
+# Deployed contract address
+contract_address.txt
+
+# Generated snapshots
+snapshots/*
+!snapshots/.gitkeep
+
+# Databases and logs
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# ============================================================
+# Test event generation (local only)
+# ============================================================
+backend/generate_test_events.py
+backend/debug_*.py
+backend/check_events.py
+generate_events*.ps1
+generate_events*.bat
+
+# ============================================================
+# QA / automated browser artifacts
+# ============================================================
+.qa/
+
+# ============================================================
+# OS / Editor
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.code-workspace

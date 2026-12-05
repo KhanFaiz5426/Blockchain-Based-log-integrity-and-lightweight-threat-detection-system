@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+{% set vmeta = verification_meta(state.status) %}
+{% set scheduler = scheduler or {} %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">System</span>
+        <h1 class="page-title">Settings</h1>
+        <p class="page-subtitle">
+            Configure the workspace appearance and the automatic baseline refresh schedule.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <span class="pill pill--lg tone-{{ vmeta.tone }}">
+            <i data-lucide="{{ vmeta.icon }}" aria-hidden="true"></i>
+            {{ vmeta.label }}
+        </span>
+    </div>
+</div>
+
+<div class="stack" style="gap: 16px;">
+    <!-- 1. Appearance -->
+    <div class="collapse-panel" id="appearancePanel">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="appearanceContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon tone-accent">
+                    <i data-lucide="sun-moon" aria-hidden="true"></i>
+                </span>
+                <span>Appearance</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="appearanceContent" role="region">
+            <div class="collapse-body">
+                <p class="field-hint" style="margin-bottom: 14px;">Choose the workspace theme. Your preference is stored in this browser.</p>
+                <div class="theme-cards" role="group" aria-label="Theme">
+                    <button class="theme-option" type="button" data-theme-option="dark" aria-pressed="false">
+                        <span class="theme-preview theme-preview--dark" aria-hidden="true">
+                            <span class="theme-preview-side"></span>
+                            <span class="theme-preview-main">
+                                <span class="theme-preview-bar"></span>
+                                <span class="theme-preview-bar"></span>
+                                <span class="theme-preview-bar"></span>
+                            </span>
+                        </span>
+                        <span class="theme-option-label">
+                            <span class="inline">
+                                <i data-lucide="moon" aria-hidden="true"></i>
+                                Dark Emerald
+                            </span>
+                            <span class="theme-check"><i data-lucide="check" aria-hidden="true"></i></span>
+                        </span>
+                    </button>
+                    <button class="theme-option" type="button" data-theme-option="light" aria-pressed="false">
+                        <span class="theme-preview theme-preview--light" aria-hidden="true">
+                            <span class="theme-preview-side"></span>
+                            <span class="theme-preview-main">
+                                <span class="theme-preview-bar"></span>
+                                <span class="theme-preview-bar"></span>
+                                <span class="theme-preview-bar"></span>
+                            </span>
+                        </span>
+                        <span class="theme-option-label">
+                            <span class="inline">
+                                <i data-lucide="sun" aria-hidden="true"></i>
+                                Ice White
+                            </span>
+                            <span class="theme-check"><i data-lucide="check" aria-hidden="true"></i></span>
+                        </span>
+                    </button>
+                </div>
+                <p class="field-hint mt-3">The theme applies instantly across every page and component.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Automatic Baseline Refresh -->
+    <div class="collapse-panel" id="schedulerPanel">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="schedulerContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon">
+                    <i data-lucide="calendar-clock" aria-hidden="true"></i>
+                </span>
+                <span>Automatic Baseline Refresh</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="schedulerContent" role="region">
+            <div class="collapse-body" style="padding-top: 16px;">
+                <!-- Toggle row: label left, switch right -->
+                <div class="row-between" style="align-items: center; gap: 16px;">
+                    <div class="switch-label" style="flex: 1; min-width: 0;">
+                        <span style="font-weight: 500; color: var(--text);">Enable automatic refresh</span>
+                        <small style="display: block; margin-top: 2px; color: var(--text-secondary);">Create new snapshot and anchor on-chain on schedule.</small>
+                    </div>
+                    <label class="switch" style="flex-shrink: 0;">
+                        <input type="checkbox" id="settingsSchedulerEnabled" {% if scheduler.enabled %}checked{% endif %}>
+                        <span class="switch-track" aria-hidden="true"></span>
+                    </label>
+                </div>
+
+                <!-- Refresh interval + Next refresh -->
+                <div class="form-row" style="margin-top: 16px; gap: 16px;">
+                    <div class="field" style="flex: 1;">
+                        <label class="field-label" for="settingsSchedulerInterval">Refresh interval</label>
+                        <select class="select" id="settingsSchedulerInterval">
+                            <option value="1" {% if scheduler.interval_hours == 1 %}selected{% endif %}>Every 1 hour</option>
+                            <option value="6" {% if scheduler.interval_hours == 6 %}selected{% endif %}>Every 6 hours</option>
+                            <option value="24" {% if scheduler.interval_hours == 24 or not scheduler.interval_hours %}selected{% endif %}>Every 24 hours</option>
+                        </select>
+                    </div>
+                    <div class="field" style="flex: 1;">
+                        <span class="field-label">Next refresh</span>
+                        <div class="status-banner" style="padding: 8px 11px; min-height: 38px; align-items: center;">
+                            <i data-lucide="clock" aria-hidden="true"></i>
+                            <span class="text-secondary" id="settingsSchedulerNext">{{ scheduler.next_refresh or "Not scheduled" }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Save schedule row -->
+                <div class="row-between" style="margin-top: 16px; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <p class="field-hint" style="margin: 0;">Scheduler runs while dashboard server is active.</p>
+                    <button class="btn btn-primary" type="button" id="settingsSaveScheduler">
+                        <i data-lucide="check" aria-hidden="true"></i>
+                        Save schedule
+                    </button>
+                </div>
+
+                <div class="card-divider" style="margin: 16px 0;"></div>
+
+                <!-- Last refresh -->
+                <div class="row-between">
+                    <span class="kv-label">Last refresh</span>
+                    <span class="kv-value text-secondary">
+                        {{ scheduler.last_refresh_mode or "manual" }}
+                        {% if scheduler.last_refresh_at %} · {{ scheduler.last_refresh_at }}{% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. System Information -->
+    <div class="collapse-panel" id="systemInfoPanel">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="systemInfoContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon">
+                    <i data-lucide="server" aria-hidden="true"></i>
+                </span>
+                <span>System Information</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="systemInfoContent" role="region">
+            <div class="collapse-body">
+                <div class="settings-info">
+                    <div class="info-row">
+                        <span class="info-label">
+                            <i data-lucide="link-2" aria-hidden="true"></i>
+                            Contract address
+                        </span>
+                        <span class="info-value">
+                            {% if contract_address %}
+                            <span class="code-inline mono" id="settingsContractAddress">{{ contract_address[:10] }}…{{ contract_address[-6:] }}</span>
+                            <button class="copy-btn" type="button" data-copy="{{ contract_address }}" aria-label="Copy contract address" title="Copy contract address">
+                                <i data-lucide="copy" aria-hidden="true"></i>
+                            </button>
+                            {% else %}
+                            <span class="text-muted">Not configured</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">
+                            <i data-lucide="database" aria-hidden="true"></i>
+                            Snapshot storage
+                        </span>
+                        <span class="info-value"><span class="mono">snapshots/</span></span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">
+                            <i data-lucide="layers" aria-hidden="true"></i>
+                            Snapshots
+                        </span>
+                        <span class="info-value tnum">{{ snapshots|length }}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">
+                            <i data-lucide="lock" aria-hidden="true"></i>
+                            Transport
+                        </span>
+                        <span class="info-value">HTTPS</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">
+                            <i data-lucide="shield-check" aria-hidden="true"></i>
+                            Integrity state
+                        </span>
+                        <span class="info-value">
+                            <span class="pill tone-{{ vmeta.tone }}">{{ vmeta.short }}</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Integrity Configuration -->
+    <div class="collapse-panel" id="integrityConfigPanel">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="integrityConfigContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon">
+                    <i data-lucide="shield-check" aria-hidden="true"></i>
+                </span>
+                <span>Integrity Configuration</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="integrityConfigContent" role="region">
+            <div class="collapse-body" style="padding-top: 16px;">
+                <div class="kv-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                    <div class="kv-item">
+                        <span class="kv-label">Verification scope</span>
+                        <span class="kv-value">All anchored snapshots</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Event hash</span>
+                        <span class="kv-value"><span class="code-inline">SHA-256</span></span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Anchor</span>
+                        <span class="kv-value">Merkle root on-chain</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Monitor interval</span>
+                        <span class="kv-value">5 seconds</span>
+                    </div>
+                </div>
+                <div class="card-footer" style="border-top: 1px solid var(--border-soft); margin-top: 20px; padding-top: 16px;">
+                    <span style="color: var(--text-secondary); font-size: 11.5px;">Updating these values requires a backend configuration change.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Workspace Preference -->
+    <div class="collapse-panel" id="workspacePreferencePanel">
+        <button class="collapse-trigger" type="button" aria-expanded="true" aria-controls="workspacePreferenceContent">
+            <span class="collapse-trigger-content">
+                <span class="collapse-trigger-icon">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                </span>
+                <span>Workspace Preference</span>
+            </span>
+            <span class="collapse-trigger-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </button>
+        <div class="collapse-content" id="workspacePreferenceContent" role="region">
+            <div class="collapse-body">
+                <p class="card-desc">Theme selection is stored locally. Baseline schedules are stored by the dashboard server and persist across sessions.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('serve_js', filename='settings.js') }}"></script>
+{% endblock %}

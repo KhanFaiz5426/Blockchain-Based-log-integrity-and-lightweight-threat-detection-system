@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Activity{% endblock %}
+
+{% block content %}
+{% set activity_entries = state.recent_activity or [] %}
+{% set ns = namespace(attention=0) %}
+{% for entry in activity_entries %}
+    {% set entry_meta = activity_meta(entry.message) %}
+    {% if entry_meta.tone in ['danger', 'warning'] %}
+        {% set ns.attention = ns.attention + 1 %}
+    {% endif %}
+{% endfor %}
+{% set command_logs = state.command_logs or {} %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">Workspace</span>
+        <h1 class="page-title">Activity</h1>
+        <p class="page-subtitle">
+            Audit verification runs, baseline operations, monitor control and scheduler changes across the workspace.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <div class="page-meta">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span>{{ "Latest " ~ activity_entries[0].time if activity_entries else "No events recorded" }}</span>
+        </div>
+        <span class="pill pill--lg">
+            <i data-lucide="history" aria-hidden="true"></i>
+            {{ activity_entries|length }} event{{ "" if activity_entries|length == 1 else "s" }}
+        </span>
+    </div>
+</div>
+
+<section class="metric-grid" aria-label="Activity metrics">
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="history" aria-hidden="true"></i>
+                Recorded Events
+            </span>
+            <span class="metric-icon"><i data-lucide="list" aria-hidden="true"></i></span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value">{{ activity_entries|length }}</span>
+            <span class="metric-unit">entries</span>
+        </div>
+        <div class="metric-foot">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>Most recent workspace events retained</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="alert-triangle" aria-hidden="true"></i>
+                Needs Attention
+            </span>
+            <span class="metric-icon {% if ns.attention %}tone-warning{% endif %}"><i data-lucide="alert-triangle" aria-hidden="true"></i></span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value {% if ns.attention %}tone-warning{% endif %}">{{ ns.attention }}</span>
+            <span class="metric-unit">warning{{ "" if ns.attention == 1 else "s" }} / errors</span>
+        </div>
+        <div class="metric-foot {% if ns.attention %}tone-warning{% endif %}">
+            <i data-lucide="filter" aria-hidden="true"></i>
+            <span>Filter timeline by outcome</span>
+        </div>
+    </article>
+
+    <article class="metric-card">
+        <div class="metric-head">
+            <span class="metric-label">
+                <i data-lucide="activity" aria-hidden="true"></i>
+                Last Event
+            </span>
+            <span class="metric-icon"><i data-lucide="clock" aria-hidden="true"></i></span>
+        </div>
+        <div class="metric-value-row">
+            <span class="metric-value is-text">{{ activity_entries[0].time if activity_entries else "—" }}</span>
+        </div>
+        <div class="metric-foot">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>{{ activity_entries[0].message if activity_entries else "No activity recorded" }}</span>
+        </div>
+    </article>
+</section>
+
+<!-- Primary: Event Timeline - collapsible -->
+<div class="card" id="eventTimelinePanel">
+    <div class="card-head" role="button" tabindex="0" aria-expanded="true" aria-controls="eventTimelineContent">
+        <div class="card-head-main">
+            <span class="card-icon">
+                <i data-lucide="history" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h2 class="card-title">Event Timeline</h2>
+            </div>
+        </div>
+        <span class="card-chevron">
+            <i data-lucide="chevron-down" aria-hidden="true"></i>
+        </span>
+    </div>
+    <div class="card-body" id="eventTimelineContent" role="region">
+        <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px;">
+            <div class="input-search" style="flex: 1; min-width: 200px;">
+                <i data-lucide="search" aria-hidden="true"></i>
+                <label class="sr-only" for="activitySearch">Search activity</label>
+                <input class="input input--sm" type="search" id="activitySearch" placeholder="Search events…" autocomplete="off" style="width: 100%;">
+            </div>
+            <label class="sr-only" for="activityCategory">Category</label>
+            <select class="select" id="activityCategory" style="flex-shrink: 0;">
+                <option value="">All categories</option>
+                <option value="Verification">Verification</option>
+                <option value="Baseline">Baseline</option>
+                <option value="Monitoring">Monitoring</option>
+                <option value="Scheduler">Scheduler</option>
+                <option value="System">System</option>
+            </select>
+            <label class="sr-only" for="activityOutcome">Outcome</label>
+            <select class="select" id="activityOutcome" style="flex-shrink: 0;">
+                <option value="">All outcomes</option>
+                <option value="success">Success</option>
+                <option value="warning">Warning</option>
+                <option value="danger">Error</option>
+                <option value="info">Info</option>
+                <option value="neutral">Neutral</option>
+            </select>
+            <span class="filter-count" id="activityFilterCount" style="flex-shrink: 0; white-space: nowrap;">{{ activity_entries|length }} shown</span>
+        </div>
+
+        {% if activity_entries %}
+        <div id="activityRows">
+            <div class="event-row event-row-head" aria-hidden="true">
+                <span></span>
+                <span>Event</span>
+                <span class="event-category">Category</span>
+                <span class="event-outcome">Outcome</span>
+                <span class="event-time">Timestamp</span>
+            </div>
+            {% for entry in activity_entries %}
+            {% set ameta = activity_meta(entry.message) %}
+            <div class="event-row"
+                 data-search="{{ (entry.message ~ ' ' ~ (entry.time or '') ~ ' ' ~ ameta.category)|lower }}"
+                 data-category="{{ ameta.category }}"
+                 data-tone="{{ ameta.tone }}">
+                <span class="timeline-icon tone-{{ ameta.tone }}">
+                    <i data-lucide="{{ ameta.icon }}" aria-hidden="true"></i>
+                </span>
+                <div class="timeline-body">
+                    <div class="timeline-message">{{ entry.message }}</div>
+                    <div class="timeline-sub">{{ ameta.category }}</div>
+                </div>
+                <span class="event-category">{{ ameta.category }}</span>
+                <span class="event-outcome">
+                    <span class="pill tone-{{ ameta.tone }}">
+                        {% if ameta.tone == 'success' %}Success
+                        {% elif ameta.tone == 'danger' %}Error
+                        {% elif ameta.tone == 'warning' %}Warning
+                        {% elif ameta.tone == 'info' %}Info
+                        {% else %}Neutral{% endif %}
+                    </span>
+                </span>
+                <span class="event-time">{{ entry.time or "Unknown" }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="empty-state empty-state--borderless hidden" id="activityNoResults">
+            <span class="empty-icon"><i data-lucide="search" aria-hidden="true"></i></span>
+            <span class="empty-title">No matching events</span>
+            <span class="empty-desc">Adjust search or filter to see other activity.</span>
+        </div>
+        {% else %}
+        <div class="empty-state empty-state--borderless">
+            <span class="empty-icon"><i data-lucide="history" aria-hidden="true"></i></span>
+            <span class="empty-title">No activity recorded</span>
+            <span class="empty-desc">Run a verification, create a baseline or start monitoring to populate the audit history.</span>
+            <div class="empty-actions">
+                <a href="{{ url_for('verify') }}" class="btn btn-secondary btn-sm">
+                    <i data-lucide="search" aria-hidden="true"></i>
+                    Verify logs
+                </a>
+                <a href="{{ url_for('monitor') }}" class="btn btn-secondary btn-sm">
+                    <i data-lucide="activity" aria-hidden="true"></i>
+                    Open monitoring
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+    <!-- Command Audit Log - unified card with collapse/expand -->
+    <div class="card mt-6" id="commandAuditPanel">
+        <div class="card-head" role="button" tabindex="0" aria-expanded="true" aria-controls="commandAuditContent">
+            <div class="card-head-main">
+                <span class="card-icon">
+                    <i data-lucide="terminal" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="card-title">Command Audit Log</h2>
+                    <p class="field-hint" style="margin-top: 4px;">Raw output captured from the most recent backend commands.</p>
+                </div>
+            </div>
+            <span class="card-chevron">
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+            </span>
+        </div>
+        <div class="card-body" id="commandAuditContent" role="region">
+            <div class="tab-bar" role="tablist" aria-label="Command log channels" data-tabs style="gap: 8px; padding: 0 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px;">
+                <button class="tab-btn is-active" type="button" role="tab" data-tab="logVerification">
+                    <i data-lucide="shield-check" aria-hidden="true"></i>
+                    Verification
+                    <span class="chip">{{ command_logs.verification|length if command_logs.verification else 0 }}</span>
+                </button>
+                <button class="tab-btn" type="button" role="tab" data-tab="logSnapshot">
+                    <i data-lucide="database" aria-hidden="true"></i>
+                    Snapshot
+                    <span class="chip">{{ command_logs.snapshot|length if command_logs.snapshot else 0 }}</span>
+                </button>
+                <button class="tab-btn" type="button" role="tab" data-tab="logBaseline">
+                    <i data-lucide="layers" aria-hidden="true"></i>
+                    Baseline
+                    <span class="chip">{{ command_logs.baseline|length if command_logs.baseline else 0 }}</span>
+                </button>
+                <button class="tab-btn" type="button" role="tab" data-tab="logMonitor">
+                    <i data-lucide="activity" aria-hidden="true"></i>
+                    Monitor
+                    <span class="chip">{{ command_logs.monitor|length if command_logs.monitor else 0 }}</span>
+                </button>
+            </div>
+
+            {% for channel, label in [('verification', 'Verification'), ('snapshot', 'Snapshot'), ('baseline', 'Baseline'), ('monitor', 'Monitor')] %}
+            {% set entries = command_logs[channel] if command_logs[channel] else [] %}
+            <div class="tab-panel {% if loop.first %}is-active{% endif %} tab-panel-inset" id="log{{ label }}" role="tabpanel" style="padding: 0;">
+                {% if entries %}
+                <div class="stack gap-4">
+                    {% for entry in entries %}
+                    {% set cmeta = command_log_meta(channel, entry) %}
+                    <div class="collapse-panel collapse-panel--borderless" style="margin-bottom: 8px;">
+                        <button class="collapse-trigger" type="button" aria-expanded="false" aria-controls="logDetail{{ channel }}{{ loop.index }}">
+                            <span class="collapse-trigger-content">
+                                <span class="collapse-trigger-icon tone-{{ cmeta.tone }}">
+                                    <i data-lucide="{{ cmeta.icon }}" aria-hidden="true"></i>
+                                </span>
+                                <span class="inline" style="gap: 8px;">
+                                    <span class="timeline-message" style="font-weight: 500;">{{ entry.summary }}</span>
+                                    <span class="timeline-time">{{ entry.time or "Unknown" }}</span>
+                                </span>
+                            </span>
+                            <span class="collapse-trigger-chevron">
+                                <i data-lucide="chevron-down" aria-hidden="true"></i>
+                            </span>
+                        </button>
+                        <div class="collapse-content" id="logDetail{{ channel }}{{ loop.index }}" role="region">
+                            <div class="collapse-body">
+                                <details class="tech-details" style="border: none; padding: 0;">
+                                    <summary>Command output</summary>
+                                    <pre class="terminal">{{ entry.output }}</pre>
+                                </details>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state empty-state--compact empty-state--borderless">
+                    <span class="empty-icon"><i data-lucide="terminal" aria-hidden="true"></i></span>
+                    <div class="empty-copy">
+                        <span class="empty-title">No {{ label|lower }} output yet</span>
+                        <span class="empty-desc">Command output will appear here after the next operation.</span>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('serve_js', filename='activity.js') }}"></script>
+{% endblock %}

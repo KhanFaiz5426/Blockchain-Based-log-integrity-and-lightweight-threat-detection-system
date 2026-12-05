@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+{% set vmeta = verification_meta(state.status) %}
+{% set latest_verification = state.command_logs.verification[0] if state.command_logs and state.command_logs.verification else None %}
+{% set alert_count = state.alerts|length if state.alerts else 0 %}
+{% set monitor_running = state.monitor_running %}
+{% set monitor_tone = 'success' if monitor_running else 'neutral' %}
+
+<div class="page-head">
+    <div class="page-head-main">
+        <span class="page-eyebrow">Workspace</span>
+        <h1 class="page-title">Integrity Overview</h1>
+        <p class="page-subtitle">
+            A single view of baseline integrity, monitoring availability and the latest tamper signals.
+        </p>
+    </div>
+    <div class="page-head-aside">
+        <div class="page-meta">
+            <i data-lucide="clock" aria-hidden="true"></i>
+            <span id="lastUpdatedText">State updated {{ state.updated_at or "—" }}</span>
+        </div>
+        <a href="{{ url_for('verify') }}" class="btn btn-primary">
+            <i data-lucide="search" aria-hidden="true"></i>
+            Verify logs
+        </a>
+    </div>
+</div>
+
+<!-- BAND 1: Trust / Integrity Status -->
+<section class="band" aria-label="Integrity status">
+    <div class="band-head">
+        <div class="band-title">
+            <i data-lucide="shield-check" aria-hidden="true"></i>
+            Data Trust
+        </div>
+        <div class="page-meta">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <span>Last check {{ latest_verification.time if latest_verification else "never" }}</span>
+        </div>
+    </div>
+    <div class="trust-grid">
+        <article class="trust-card {% if vmeta.tone == 'success' %}primary{% elif vmeta.tone == 'danger' %}danger{% elif vmeta.tone == 'warning' %}warning{% endif %}" id="integrityCard">
+            <div class="trust-icon" id="integrityIcon">
+                <i data-lucide="{{ vmeta.icon }}" aria-hidden="true"></i>
+            </div>
+            <div class="trust-label">Integrity Status</div>
+            <div class="trust-value is-text {% if vmeta.tone != 'neutral' %}{{ vmeta.tone }}{% endif %}" id="integrityValue">{{ vmeta.label }}</div>
+            <div class="trust-meta" id="integrityMeta">
+                <i data-lucide="clock" aria-hidden="true"></i>
+                <span>
+                    {% if latest_verification %}
+                    Last compared {{ latest_verification.time }}
+                    {% else %}
+                    No verification recorded
+                    {% endif %}
+                </span>
+            </div>
+            <div class="trust-actions">
+                <a href="{{ url_for('verify') }}" class="btn btn-secondary btn-sm">
+                    <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                    Re-check
+                </a>
+            </div>
+        </article>
+
+        <article class="trust-card {% if monitor_running %}primary{% endif %}" id="monitorCard">
+            <div class="trust-icon" id="monitorIcon">
+                <i data-lucide="activity" aria-hidden="true"></i>
+            </div>
+            <div class="trust-label">Monitoring</div>
+            <div class="trust-value is-text {% if monitor_running %}success{% else %}neutral{% endif %}" id="monitorValue">
+                {{ "Active" if monitor_running else "Inactive" }}
+            </div>
+            <div class="trust-meta" id="monitorMeta">
+                <i data-lucide="info" aria-hidden="true"></i>
+                <span>{{ "Background process watching" if monitor_running else "No background process" }}</span>
+            </div>
+            <div class="trust-actions">
+                <button class="btn btn-ghost btn-sm" id="dashboardStartMonitor" {% if monitor_running %}disabled{% endif %}>
+                    <i data-lucide="{{ 'square' if monitor_running else 'play' }}" aria-hidden="true"></i>
+                    {{ "Stop" if monitor_running else "Start" }}
+                </button>
+            </div>
+        </article>
+
+        <article class="trust-card {% if alert_count %}danger{% endif %}" id="alertsCard">
+            <div class="trust-icon" id="alertIcon">
+                <i data-lucide="alert-triangle" aria-hidden="true"></i>
+            </div>
+            <div class="trust-label">Active Alerts</div>
+            <div class="trust-value {% if alert_count %}danger{% endif %}" id="alertValue">{{ alert_count }}</div>
+            <div class="trust-meta" id="alertMeta">
+                <i data-lucide="{{ 'alert-triangle' if alert_count else 'check' }}" aria-hidden="true"></i>
+                <span>{{ "Violations need review" if alert_count else "All clear" }}</span>
+            </div>
+            <div class="trust-actions">
+                {% if alert_count %}
+                <a href="{{ url_for('activity') }}" class="btn btn-secondary btn-sm">
+                    <i data-lucide="list" aria-hidden="true"></i>
+                    View all
+                </a>
+                {% endif %}
+            </div>
+        </article>
+    </div>
+</section>
+
+<!-- BAND 2: Recent Changes / Activity -->
+<section class="band" aria-label="Recent activity">
+    <div class="band-head">
+        <div class="band-title">
+            <i data-lucide="history" aria-hidden="true"></i>
+            Recent Changes
+        </div>
+        <a href="{{ url_for('activity') }}" class="btn btn-ghost btn-sm">
+            View all
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+        </a>
+    </div>
+    <div class="changes-list" id="recentActivityList">
+        {% if state.recent_activity %}
+            {% for entry in state.recent_activity[:6] %}
+            {% set ameta = activity_meta(entry.message) %}
+            <div class="change-item">
+                <span class="change-icon tone-{{ ameta.tone }}">
+                    <i data-lucide="{{ ameta.icon }}" aria-hidden="true"></i>
+                </span>
+                <div class="change-body">
+                    <div class="change-title">{{ entry.message }}</div>
+                    <div class="change-desc">{{ ameta.category }}</div>
+                </div>
+                <span class="change-time">{{ entry.time or "Unknown" }}</span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state empty-state--compact empty-state--borderless" style="padding: 24px; margin: 0;">
+                <span class="empty-icon"><i data-lucide="activity" aria-hidden="true"></i></span>
+                <span class="empty-title">No recent activity</span>
+                <span class="empty-desc">Verification, baseline and monitoring events will appear here.</span>
+            </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- BAND 3: Quick Actions -->
+<section class="band" aria-label="Quick actions">
+    <div class="band-head">
+        <div class="band-title">
+            <i data-lucide="zap" aria-hidden="true"></i>
+            Quick Actions
+        </div>
+    </div>
+    <div class="actions-grid">
+        <a href="{{ url_for('verify') }}" class="action-card">
+            <div class="action-icon"><i data-lucide="search" aria-hidden="true"></i></div>
+            <div class="action-title">Verify Logs</div>
+            <div class="action-desc">Compare all snapshots against blockchain anchors</div>
+            <div class="action-meta">
+                <span>Read-only</span>
+            </div>
+        </a>
+        <a href="{{ url_for('baselines') }}" class="action-card">
+            <div class="action-icon"><i data-lucide="database" aria-hidden="true"></i></div>
+            <div class="action-title">Manage Baselines</div>
+            <div class="action-desc">Create, refresh and inspect trusted snapshots</div>
+            <div class="action-meta">
+                <span>{{ snapshots|length }} snapshots</span>
+            </div>
+        </a>
+        <a href="{{ url_for('monitor') }}" class="action-card">
+            <div class="action-icon"><i data-lucide="activity" aria-hidden="true"></i></div>
+            <div class="action-title">Monitoring</div>
+            <div class="action-desc">Start/stop real-time security log monitoring</div>
+            <div class="action-meta">
+                <span>{{ "Running" if monitor_running else "Stopped" }}</span>
+            </div>
+        </a>
+        <a href="{{ url_for('settings_page') }}" class="action-card">
+            <div class="action-icon"><i data-lucide="settings" aria-hidden="true"></i></div>
+            <div class="action-title">Settings</div>
+            <div class="action-desc">Configure theme, scheduler and workspace</div>
+            <div class="action-meta">
+                <span>{{ "Auto" if state.scheduler.enabled else "Manual" }}</span>
+            </div>
+        </a>
+    </div>
+</section>
+
+<!-- BAND 4: Trends / Snapshot Archive -->
+<section class="band" aria-label="Snapshot history" style="margin-bottom: 24px;">
+    <div class="band-head">
+        <div class="band-title">
+            <i data-lucide="database" aria-hidden="true"></i>
+            Snapshot Archive
+        </div>
+        <a href="{{ url_for('baselines') }}" class="btn btn-secondary btn-sm">
+            <i data-lucide="list" aria-hidden="true"></i>
+            Manage
+        </a>
+    </div>
+    <div class="trend-card" style="padding-bottom: 24px;">
+        {% if snapshots %}
+        <div class="trend-header">
+            <h3>{{ snapshots|length }} anchored snapshot{{ "" if snapshots|length == 1 else "s" }}</h3>
+            <span class="pill tone-{{ vmeta.tone }}">{{ vmeta.short }}</span>
+        </div>
+        <div class="trend-list">
+            {% for row in snapshots[:8] %}
+            {% set smeta = snapshot_status_meta(row.integrity_status) %}
+            <div class="trend-row">
+                <div class="trend-main">
+                    <span class="trend-dot {{ smeta.tone }}"></span>
+                    <div class="trend-info">
+                        <div class="trend-title"><span class="mono">{{ row.snapshot_name }}</span></div>
+                        <div class="trend-sub">{{ row.timestamp }} · {{ row.event_count }} events</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span class="pill tone-{{ smeta.tone }}">
+                        <i data-lucide="{{ smeta.icon }}" aria-hidden="true"></i>
+                        {{ "Local" if row.integrity_status == "Local Only" else row.integrity_status }}
+                    </span>
+                    <span class="trend-time">{{ row.timestamp.split(" ")[0] if " " in row.timestamp else row.timestamp }}</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state empty-state--borderless" style="padding: 32px;">
+            <span class="empty-icon"><i data-lucide="database" aria-hidden="true"></i></span>
+            <span class="empty-title">No snapshots yet</span>
+            <span class="empty-desc">Create your first baseline to start anchoring log integrity on-chain.</span>
+            <div class="empty-actions">
+                <a href="{{ url_for('baselines') }}" class="btn btn-primary">
+                    <i data-lucide="plus" aria-hidden="true"></i>
+                    Create Baseline
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Event Explorer (collapsible) -->
+<div class="collapse-panel mt-6" id="eventExplorerPanel" style="margin-top: 24px;">
+    <button class="collapse-trigger" type="button" aria-expanded="false" aria-controls="eventExplorerContent">
+        <span class="collapse-trigger-content">
+            <span class="collapse-trigger-icon">
+                <i data-lucide="list-filter" aria-hidden="true"></i>
+            </span>
+            <span>Event Explorer</span>
+        </span>
+        <span class="collapse-trigger-chevron">
+            <i data-lucide="chevron-down" aria-hidden="true"></i>
+        </span>
+    </button>
+    <div class="collapse-content" id="eventExplorerContent" role="region">
+        <div class="collapse-body">
+            <p class="field-hint" style="margin-bottom: 12px;">Inspect normalized payloads and stored hashes from a selected snapshot.</p>
+            <div class="filter-bar" style="flex-direction: column; align-items: stretch; gap: 16px;">
+                <div class="field" style="min-width: 220px;">
+                    <label class="sr-only" for="snapshotSelector">Snapshot</label>
+                    <select id="snapshotSelector" class="select">
+                        <option value="">Select a snapshot</option>
+                        {% for row in snapshots %}
+                        <option value="{{ row.snapshot_name }}">{{ row.snapshot_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button id="loadEventsBtn" type="button" class="btn btn-secondary">
+                    <i data-lucide="search" aria-hidden="true"></i>
+                    Load events
+                </button>
+            </div>
+            <div id="eventExplorer" class="mt-6">
+                <div class="empty-state empty-state--compact empty-state--borderless">
+                    <span class="empty-icon"><i data-lucide="files" aria-hidden="true"></i></span>
+                    <div class="empty-copy">
+                        <span class="empty-title">No snapshot selected</span>
+                        <span class="empty-desc">Choose a snapshot above to inspect its events.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('serve_js', filename='dashboard.js') }}"></script>
+{% endblock %}
