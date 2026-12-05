@@ -161,6 +161,13 @@ python app.py
 
 Then browse to `https://localhost:5000` and accept the self-signed certificate. If `frontend/certs/` is empty, Flask uses an ad-hoc TLS context (requires `cryptography`).
 
+To generate a locally trusted certificate with `mkcert` (the files are gitignored):
+
+```powershell
+cd frontend/certs
+mkcert -cert-file localhost-cert.pem -key-file localhost-key.pem localhost 127.0.0.1 ::1
+```
+
 Typical workflow:
 
 1. **Create Baseline** (`/baselines`) — deploys the contract if needed and anchors a snapshot.
@@ -249,7 +256,9 @@ Only `.gitkeep` placeholders keep the runtime directories in the repository.
 - The dashboard's TLS certificate is for local development. Never commit a private key; replace it for any real deployment.
 - Ganache is a development chain. For production, point the RPC URL at a real network and fund the owner account.
 - Running the dashboard as Administrator grants it broad local rights; run it only on a machine you control.
+- The dashboard binds `0.0.0.0:5000` with **no authentication**. Keep it on a trusted local network; do not expose it to the internet or an untrusted LAN.
+- Regenerate local TLS certificates instead of reusing any certificate that was ever committed to git.
 
 ## License
 
-MIT (see the `LogIntegrity.sol` header) / project-internal. Review individual files for details.
+MIT — see [LICENSE](LICENSE).
